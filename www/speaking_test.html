@@ -1,0 +1,129 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="speaking-test-container max-w-3xl mx-auto text-center p-8 mt-12 border rounded shadow-md bg-white">
+    <h2 class="text-3xl font-bold mb-4">{{ task.title }}</h2>
+    
+    {% if task.prompt_audio %}
+    <div class="prompt-audio my-6 bg-gray-50 p-6 rounded border">
+        <p class="mb-3 text-sm text-gray-600 font-bold uppercase tracking-wider">Listen to the prompt:</p>
+        <audio controls src="{{ task.prompt_audio }}" class="mx-auto w-full max-w-md"></audio>
+    </div>
+    {% endif %}
+
+    <div class="recording-controls mt-10">
+        <button id="start-record" class="btn btn-success btn-lg mx-2 text-white font-bold py-3 px-6 rounded-full shadow-lg hover:shadow-xl transition-all">🎙️ Start Recording</button>
+        <button id="stop-record" class="btn btn-danger btn-lg mx-2 text-white font-bold py-3 px-6 rounded-full shadow-lg opacity-50 cursor-not-allowed transition-all" disabled>🛑 Stop Recording</button>
+    </div>
+    
+    <div class="status-indicator mt-6 text-gray-500 font-medium text-lg" id="status-text">
+        Please allow microphone access when prompted.
+    </div>
+    
+    <div class="timer mt-6 text-5xl text-blue-600 font-black font-mono tracking-widest drop-shadow-sm" id="speaking-timer">
+        00:00
+    </div>
+</div>
+
+<script>
+    frappe.ready(function() {
+        let startBtn = document.getElementById('start-record');
+        let stopBtn = document.getElementById('stop-record');
+        let statusText = document.getElementById('status-text');
+        let timerDisplay = document.getElementById('speaking-timer');
+        
+        let mediaRecorder;
+        let audioChunks = [];
+        let timerInterval;
+        let seconds = 0;
+
+        navigator.mediaDevices.getUserMedia({ audio: true })
+            .then(stream => {
+                statusText.innerText = "Microphone connected. Ready to record.";
+                mediaRecorder = new MediaRecorder(stream);
+                
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    uploadAndSubmit(audioBlob);
+                };
+            })
+            .catch(err => {
+                statusText.innerText = "Error: Microphone access denied or unavailable.";
+                statusText.classList.replace("text-gray-500", "text-red-600");
+                startBtn.classList.add("opacity-50", "cursor-not-allowed");
+                startBtn.disabled = true;
+            });
+
+        startBtn.addEventListener('click', () => {
+            audioChunks = [];
+            mediaRecorder.start();
+            
+            startBtn.classList.add("opacity-50", "cursor-not-allowed");
+            startBtn.disabled = true;
+            stopBtn.classList.remove("opacity-50", "cursor-not-allowed");
+            stopBtn.disabled = false;
+            
+            statusText.innerText = "Recording in progress...";
+            statusText.classList.replace("text-gray-500", "text-red-500");
+            
+            seconds = 0;
+            timerInterval = setInterval(() => {
+                seconds++;
+                let mins = Math.floor(seconds / 60);
+                let secs = seconds % 60;
+                timerDisplay.innerText = `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            }, 1000);
+        });
+
+        stopBtn.addEventListener('click', () => {
+            mediaRecorder.stop();
+            startBtn.disabled = true;
+            stopBtn.disabled = true;
+            stopBtn.classList.add("opacity-50", "cursor-not-allowed");
+            clearInterval(timerInterval);
+            
+            statusText.innerText = "Uploading submission... Please wait.";
+            statusText.classList.replace("text-red-500", "text-blue-500");
+        });
+
+        function uploadAndSubmit(blob) {
+            let file = new File([blob], "speaking_submission.webm", { type: "audio/webm" });
+            
+            frappe.call({
+                method: "frappe.client.insert",
+                args: {
+                    doc: {
+                        doctype: "Speaking Submission",
+                        student: frappe.session.user,
+                        task: "{{ task.name }}"
+                    }
+                },
+                callback: function(r) {
+                    if (!r.exc && r.message) {
+                        let submissionName = r.message.name;
+                        
+                        frappe.upload.add_file({
+                            fileobj: file,
+                            doctype: "Speaking Submission",
+                            docname: submissionName,
+                            fieldname: "audio_recording",
+                            callback: function(upload_r) {
+                                statusText.innerText = "Submission complete! Evaluators are processing your audio.";
+                                statusText.classList.replace("text-blue-500", "text-green-600");
+                                setTimeout(() => window.location.href = "/student_dashboard", 3000);
+                            }
+                        });
+                    } else {
+                        statusText.innerText = "Failed to create submission record.";
+                        statusText.classList.replace("text-blue-500", "text-red-600");
+                    }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

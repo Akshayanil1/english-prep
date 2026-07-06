@@ -1,0 +1,114 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="dashboard-container max-w-6xl mx-auto p-6 mt-8">
+    <div class="flex justify-between items-center mb-8 border-b pb-4">
+        <h1 class="text-4xl font-extrabold text-gray-800">Student Portal</h1>
+        <div class="text-lg text-gray-600">Welcome, <b>{{ frappe.session.user }}</b></div>
+    </div>
+
+    <!-- Overview Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10" id="overview-cards">
+        <div class="card p-6 rounded-lg shadow-md bg-white border-l-4 border-blue-500 flex flex-col justify-center items-center">
+            <h3 class="text-gray-500 uppercase font-bold text-sm tracking-wider mb-2">Estimated Overall Band</h3>
+            <div class="text-6xl font-black text-blue-600" id="overall-band">-</div>
+        </div>
+        <div class="card p-6 rounded-lg shadow-md bg-white border-l-4 border-green-500 flex flex-col justify-center items-center">
+            <h3 class="text-gray-500 uppercase font-bold text-sm tracking-wider mb-2">Avg Writing Score</h3>
+            <div class="text-5xl font-black text-green-600" id="avg-writing">-</div>
+        </div>
+        <div class="card p-6 rounded-lg shadow-md bg-white border-l-4 border-purple-500 flex flex-col justify-center items-center">
+            <h3 class="text-gray-500 uppercase font-bold text-sm tracking-wider mb-2">Avg Speaking Score</h3>
+            <div class="text-5xl font-black text-purple-600" id="avg-speaking">-</div>
+        </div>
+    </div>
+
+    <!-- History Tables -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <!-- Writing History -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <h3 class="text-2xl font-bold mb-4 text-gray-800 border-b pb-2">Recent Writing Tasks</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700">
+                            <th class="p-3 border-b font-semibold">Date</th>
+                            <th class="p-3 border-b font-semibold">Submission ID</th>
+                            <th class="p-3 border-b font-semibold text-right">Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="writing-tbody">
+                        <tr><td colspan="3" class="p-4 text-center text-gray-500">Loading data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Speaking History -->
+        <div class="bg-white rounded-lg shadow p-6">
+            <h3 class="text-2xl font-bold mb-4 text-gray-800 border-b pb-2">Recent Speaking Tasks</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 text-gray-700">
+                            <th class="p-3 border-b font-semibold">Date</th>
+                            <th class="p-3 border-b font-semibold">Submission ID</th>
+                            <th class="p-3 border-b font-semibold text-right">Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="speaking-tbody">
+                        <tr><td colspan="3" class="p-4 text-center text-gray-500">Loading data...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    frappe.ready(function() {
+        // Fetch dashboard data from the custom API
+        frappe.call({
+            method: 'english_prep.english_prep.dashboard.get_student_dashboard_data',
+            callback: function(r) {
+                if(r.message) {
+                    let data = r.message;
+                    
+                    // Update Overview
+                    document.getElementById('overall-band').innerText = data.averages.estimated_overall_band || 'N/A';
+                    document.getElementById('avg-writing').innerText = data.averages.writing || 'N/A';
+                    document.getElementById('avg-speaking').innerText = data.averages.speaking || 'N/A';
+                    
+                    // Render Writing Table
+                    let wBody = document.getElementById('writing-tbody');
+                    if(data.writing_history.length > 0) {
+                        wBody.innerHTML = data.writing_history.map(item => `
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="p-3 border-b text-sm text-gray-600">${frappe.datetime.str_to_user(item.creation).split(' ')[0]}</td>
+                                <td class="p-3 border-b font-medium text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='/app/writing-submission/${item.name}'">${item.name}</td>
+                                <td class="p-3 border-b text-right font-bold text-gray-800">${item.ai_score}</td>
+                            </tr>
+                        `).join('');
+                    } else {
+                        wBody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-500">No writing tasks evaluated yet.</td></tr>`;
+                    }
+
+                    // Render Speaking Table
+                    let sBody = document.getElementById('speaking-tbody');
+                    if(data.speaking_history.length > 0) {
+                        sBody.innerHTML = data.speaking_history.map(item => `
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="p-3 border-b text-sm text-gray-600">${frappe.datetime.str_to_user(item.creation).split(' ')[0]}</td>
+                                <td class="p-3 border-b font-medium text-blue-600 hover:underline cursor-pointer" onclick="window.location.href='/app/speaking-submission/${item.name}'">${item.name}</td>
+                                <td class="p-3 border-b text-right font-bold text-gray-800">${item.ai_score}</td>
+                            </tr>
+                        `).join('');
+                    } else {
+                        sBody.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-500">No speaking tasks evaluated yet.</td></tr>`;
+                    }
+                }
+            }
+        });
+    });
+</script>
+{% endblock %}

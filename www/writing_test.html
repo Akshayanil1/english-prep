@@ -1,0 +1,85 @@
+{% extends "templates/web.html" %}
+
+{% block page_content %}
+<div class="writing-test-container max-w-4xl mx-auto p-4 mt-8">
+    <div id="test-header" class="flex justify-between items-center mb-6">
+        <h2 id="task-title" class="text-3xl font-bold">{{ task.title }}</h2>
+        <div id="timer" class="text-red-600 font-bold text-2xl font-mono">--:--</div>
+    </div>
+    
+    <div class="prompt-section bg-gray-50 p-6 rounded mb-6 border shadow-sm">
+        {{ task.prompt }}
+    </div>
+    
+    <div class="editor-section">
+        <textarea 
+            id="essay-content" 
+            rows="18" 
+            class="form-control w-full border rounded p-4 text-lg font-serif shadow-inner" 
+            placeholder="Start typing your essay here..."></textarea>
+        <div class="word-count mt-2 text-gray-600 font-semibold">Words: <span id="word-count">0</span></div>
+    </div>
+    
+    <div class="submit-section mt-6 text-right">
+        <button id="submit-essay" class="btn btn-primary btn-lg shadow">Submit Essay</button>
+    </div>
+</div>
+
+<script>
+    frappe.ready(function() {
+        let timeLimitMinutes = {{ task.time_limit_minutes or 60 }};
+        let timeRemaining = timeLimitMinutes * 60;
+        let timerDisplay = document.getElementById("timer");
+        let textArea = document.getElementById("essay-content");
+        
+        let timerInterval = setInterval(function() {
+            let minutes = Math.floor(timeRemaining / 60);
+            let seconds = timeRemaining % 60;
+            timerDisplay.innerText = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+            
+            if (timeRemaining <= 0) {
+                clearInterval(timerInterval);
+                textArea.disabled = true;
+                submitEssay();
+            }
+            timeRemaining--;
+        }, 1000);
+
+        textArea.addEventListener("input", function() {
+            let text = this.value.trim();
+            let words = text === "" ? 0 : text.split(/\s+/).length;
+            document.getElementById("word-count").innerText = words;
+        });
+
+        document.getElementById("submit-essay").addEventListener("click", function() {
+            submitEssay();
+        });
+
+        function submitEssay() {
+            let content = textArea.value;
+            if(!content) {
+                frappe.msgprint({title: "Error", indicator: "red", message: "Please write your essay before submitting."});
+                return;
+            }
+            
+            frappe.call({
+                method: "frappe.client.insert",
+                args: {
+                    doc: {
+                        doctype: "Writing Submission",
+                        student: frappe.session.user,
+                        task: "{{ task.name }}",
+                        essay_content: content
+                    }
+                },
+                callback: function(r) {
+                    if (!r.exc) {
+                        frappe.msgprint({title: "Success", indicator: "green", message: "Essay submitted successfully! Redirecting..."});
+                        setTimeout(() => window.location.href = "/student_dashboard", 2000);
+                    }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}
